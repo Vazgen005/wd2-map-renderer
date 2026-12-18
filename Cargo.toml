@@ -1,0 +1,21 @@
+[package]
+name = "wd2-map"
+version = "0.1.0"
+edition = "2024"
+description = "Offline renderer for native Watch Dogs 2 map meshes into editable SVG"
+license = "GPL-3.0-only"
+readme = "README.md"
+publish = false
+include = ["src/**", "config/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+walkdir = "2"
+i_overlay = "9.3"
+clap = { version = "4", features = ["derive"] }
+svgtypes = "0.16"
+regex = "1"
+roxmltree = "0.21"
+bincode = "1"

@@ -1,0 +1,14 @@
+{
+"day":{
+  "water_from":"#61c4ec","water_to":"#71d0f5",
+  "land":"#cecece","parks":"#a1daad","buildings":"#bebcba","landmarks":"#a4a4a4",
+  "roads":"#f4f4f4","four-lanes":"#fae290","park-roads":"#f8e5d4","railways":"#f68a7c",
+  "borders":"#777777","border_width":"2.2"
+},
+"night":{"background_from":"#62c4ed","background_to":"#6dcdf3","border_width":"2.2"},
+"tactical":{"background":"#0d1b2a","water":"#10273b","land":"#293644","parks":"#214038","buildings":"#41566a","landmarks":"#69849a","coastlines":"#57a7c7","casings":"#162332","roads":"#93a9be","park-roads":"#708f93","four-lanes":"#e0edf7","railways":"#f1ba79","borders":"#58718a"},
+"print":{"background":"#bedced","water":"#bedced","land":"#f4f1eb","parks":"#c5dfbf","buildings":"#c3c4c6","landmarks":"#909baa","coastlines":"#74adc4","casings":"#9fa5a9","roads":"#ffffff","park-roads":"#fffef2","four-lanes":"#ffcf7e","railways":"#865833","borders":"#a4a7ad"},
+"monochrome":{"background":"#ffffff","water":"#ffffff","land":"#eeeeee","parks":"#dddddd","buildings":"#999999","landmarks":"#444444","coastlines":"#000000","casings":"#000000","roads":"#000000","park-roads":"#000000","four-lanes":"#000000","railways":"#555555","borders":"#000000"},
+"blueprint":{"background":"#092347","water":"#092347","land":"#103463","parks":"#153c67","buildings":"#2b5785","landmarks":"#5f9abe","coastlines":"#7bc6ee","casings":"#0a264e","roads":"#acd9f4","park-roads":"#699dc4","four-lanes":"#ffffff","railways":"#4bd6fe","borders":"#66a5ce"},
+"debug":{"background":"#111111","water":"#0033bb","land":"#857866","parks":"#00aa45","buildings":"#ff4433","landmarks":"#ff00aa","coastlines":"#00ffff","casings":"#000000","roads":"#ffff00","park-roads":"#99ff44","four-lanes":"#ffffff","railways":"#ff8800","borders":"#bf4aff"}
+}

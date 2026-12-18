@@ -1,0 +1,19 @@
+# Local builds and game-derived data — never publish these.
+/target/
+/temporary/
+/cache/
+/reports/
+/output/
+/extracted/
+
+# Editor, OS, and Python artifacts.
+.idea/
+.vscode/
+.DS_Store
+*~
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
