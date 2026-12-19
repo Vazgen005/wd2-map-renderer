@@ -43,6 +43,8 @@ Open **`output/watch-dogs-2-map-bay.svg`** for the populated Bay area, or
 **`output/watch-dogs-2-map.svg`** for the complete map.
 Use Inkscape's Layers and Objects panel to edit individual layers.
 
+To show collectibles and track progress from a copied PC save, use `output/watch-dogs-2-map-bay.svg` with [wd2-collectible-map](https://github.com/Vazgen005/wd2-collectible-map).
+
 Generation also produces editable and optimized variants, alternative themes,
 individual layer SVGs, PNG previews (including 4K), geometry exports, and diagnostic reports.
 SVGs are self-contained vector paths, without embedded screenshots.
