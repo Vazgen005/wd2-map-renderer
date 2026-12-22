@@ -126,7 +126,8 @@ pub fn stroke_triangles(b: &[u8], radius: f32) -> Result<Vec<[[f64; 3]; 3]>> {
             let origin = pos[k] as f32 * scale as f32 + if k == 2 { 0.2 } else { 0. };
             // The stroke vertex shader expands the position with one final
             // rounding. A separate multiply can move a subpixel tie by one ULP.
-            (dir * radius).mul_add(1. - 2. * uv_y, origin) as f64
+            // Use the same fused operation even on MinGW without native FMA.
+            libm::fmaf(dir * radius, 1. - 2. * uv_y, origin) as f64
         }))
     };
     let mut triangles = Vec::with_capacity(n / 3);

@@ -517,6 +517,7 @@ dependencies = [
  "bincode",
  "clap",
  "i_overlay",
+ "libm",
  "regex",
  "roxmltree",
  "serde",

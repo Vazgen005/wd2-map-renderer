@@ -527,7 +527,11 @@ pub fn clouds(out: &mut String, dir: &Path, viewport: Bounds, water_blue: f32) -
         if name == "InGameMap_Clouds_SF" {
             // The UV multiply-add rounds only once. Rounding the product
             // first shifts low V values across the BC3 filter's half steps.
-            let t = (v as f32).mul_add(f32::from_bits(u(&b, 48)), f32::from_bits(u(&b, 44)));
+            let t = libm::fmaf(
+                v as f32,
+                f32::from_bits(u(&b, 48)),
+                f32::from_bits(u(&b, 44)),
+            );
             vertices.push((p, f64::from(t)));
         }
     })?;
