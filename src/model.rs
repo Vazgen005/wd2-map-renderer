@@ -38,7 +38,12 @@ pub fn project([x, y]: P) -> P {
 /// Build the map model. With `prefer_loose`, a file under
 /// `data_win64/<internal path>` replaces the newest archived copy, mirroring
 /// how the engine mounts loose files; the choice is recorded per resource.
-pub fn build(root: &Path, entries: &[Entry], prefer_loose: bool) -> Result<Model> {
+pub fn build(
+    root: &Path,
+    entries: &[Entry],
+    prefer_loose: bool,
+    bundle: Option<&Path>,
+) -> Result<Model> {
     let mut evidence = vec![];
     let mut strokes = vec![];
     let mut groups: BTreeMap<String, Vec<Vec<P>>> = BTreeMap::new();
@@ -90,6 +95,9 @@ pub fn build(root: &Path, entries: &[Entry], prefer_loose: bool) -> Result<Model
         } else {
             e.archive.clone()
         };
+        if let Some(dir) = bundle {
+            crate::write(dir.join(&suffix), &b)?;
+        }
         evidence.push(json!({"path":e.name,"id":format!("{:016x}",e.id),"newest_archive":e.archive,"used":origin,"loose_present":loose_present,"loose_equals_common":same}));
         if kind.starts_with("borders") {
             let lines = crate::mesh::lines(&b)?;

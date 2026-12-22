@@ -111,14 +111,28 @@ fn hex(color: &str) -> Result<()> {
 const LIGHT: (f64, f64) = (0.397, -0.918);
 
 pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
-    let palettes: BTreeMap<String, BTreeMap<String, String>> =
-        serde_json::from_slice(&fs::read("config/themes.json")?)?;
+    svg_with_mesh(m, s, path, None)
+}
+
+pub fn svg_with_mesh(m: &Model, s: &Style, path: &Path, mesh_dir: Option<&Path>) -> Result<usize> {
+    let palettes: BTreeMap<String, BTreeMap<String, String>> = match fs::read("config/themes.json")
+    {
+        Ok(bytes) => serde_json::from_slice(&bytes)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            serde_json::from_slice(include_bytes!("../config/themes.json"))?
+        }
+        Err(e) => return Err(e.into()),
+    };
     let theme = match s.theme {
         "dark" => "night",
         "light" => "day",
         other => other,
     };
     let native = matches!(theme, "day" | "night");
+    ensure!(
+        mesh_dir.is_none() || (theme == "day" && s.grid == 0.),
+        "mesh attributes require --theme day --grid 0"
+    );
     let mut palette = BTreeMap::new();
     let mut water_opacity = 1.;
     if native {
@@ -161,7 +175,8 @@ pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
     ensure!(border_width.is_finite() && (0.1..=50.).contains(&border_width));
     // Screenshot samples already include water compositing. Use those final
     // colors directly, including when exporting the water layer on its own.
-    let sampled_water = config.contains_key("water_from") || config.contains_key("water_to");
+    let sampled_water = mesh_dir.is_none()
+        && (config.contains_key("water_from") || config.contains_key("water_to"));
     let (from_key, to_key) = if sampled_water {
         ("water_from", "water_to")
     } else {
@@ -230,6 +245,7 @@ pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
             }
             "coastlines" => format!("fill:none;stroke:{color};stroke-width:3"),
             // Previously half of the stroke was covered by the road fill.
+            "borders" if mesh_dir.is_some() => format!("fill:{color};stroke:none"),
             "borders" => format!(
                 "fill:none;stroke:{color};stroke-width:{}",
                 border_width * 0.5
@@ -269,6 +285,14 @@ pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
             r#"<g id="{k}" class="{k}" inkscape:groupmode="layer" inkscape:label="{k}"{hidden}>"#
         )?;
         match k {
+            "water" if let Some(dir) = mesh_dir => {
+                paths += crate::native_map::water(
+                    &mut out,
+                    dir,
+                    [a, b, c, d],
+                    m.materials[theme]["water"].rgb,
+                )?;
+            }
             "spawn-points" => {
                 for (i, point) in m.spawns.iter().enumerate() {
                     let [x, y, z] = point.position;
@@ -306,11 +330,20 @@ pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
                 }
             }
             _ => {
-                let outline = if k == "borders" {
-                    Some(road_outline(&m.layers, &m.strokes)?)
-                } else {
-                    None
-                };
+                let outline =
+                    if (matches!(k, "land" | "parks" | "borders" | "buildings" | "landmarks")
+                        || ROAD_LAYERS.contains(&k))
+                        && let Some(dir) = mesh_dir
+                    {
+                        let visibility =
+                            crate::native_map::exposed_layer(dir, [a, b, c, d], &enabled, k)?;
+                        paths += crate::native_map::write_clips(&mut out, k, &visibility, p)?;
+                        Some(visibility.polygons)
+                    } else if k == "borders" {
+                        Some(road_outline(&m.layers, &m.strokes)?)
+                    } else {
+                        None
+                    };
                 let targets = match k {
                     "coastlines" => vec!["land"],
                     "casings" => vec!["park-roads", "roads", "four-lanes"],
@@ -318,6 +351,12 @@ pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
                 };
                 for target in targets {
                     let mut merged = String::new();
+                    let winding = outline.is_some() && mesh_dir.is_some();
+                    let rule = if winding {
+                        r#" fill-rule="nonzero""#
+                    } else {
+                        ""
+                    };
                     for (i, poly) in outline
                         .as_ref()
                         .or_else(|| {
@@ -333,11 +372,11 @@ pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
                             !poly.is_empty() && poly.iter().all(|r| r.len() >= 3),
                             "malformed polygon"
                         );
-                        if !visible(bounds(poly[0].iter()), [a, b, c, d]) {
+                        if !winding && !visible(bounds(poly[0].iter()), [a, b, c, d]) {
                             continue;
                         }
                         let simplified;
-                        let rings = if s.grid > 0. {
+                        let rings = if s.grid > 0. && !winding {
                             let snapped: Vec<Vec<_>> = poly
                                 .iter()
                                 .map(|r| {
@@ -372,7 +411,9 @@ pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
                         }
                         if !s.compact {
                             let meta = if s.debug {
-                                let (sources, method) = if k == "borders" {
+                                let (sources, method) = if k == "borders" && mesh_dir.is_some() {
+                                    (m.sources["borders"].join(";"), "expanded_xbg")
+                                } else if k == "borders" {
                                     (
                                         ROAD_LAYERS
                                             .iter()
@@ -400,19 +441,33 @@ pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
                             } else {
                                 String::new()
                             };
-                            writeln!(out, r#"<path id="{k}-{target}-{i}"{meta} d="{merged}"/>"#)?;
+                            writeln!(
+                                out,
+                                r#"<path id="{k}-{target}-{i}"{meta}{rule} d="{merged}"/>"#
+                            )?;
                             merged.clear();
                             paths += 1;
                         }
                     }
                     if !merged.is_empty() {
-                        writeln!(out, r#"<path d="{merged}"/>"#)?;
+                        writeln!(out, r#"<path{rule} d="{merged}"/>"#)?;
                         paths += 1
                     }
                 }
             }
         }
-        if k == "borders" && (depth || s.layers == ["borders"]) {
+        if let Some(dir) = mesh_dir
+            && matches!(k, "land" | "parks")
+        {
+            paths += crate::native_map::terrain_tints(
+                &mut out,
+                dir,
+                [a, b, c, d],
+                k,
+                m.materials[theme][k].rgb,
+            )?;
+        }
+        if k == "borders" && mesh_dir.is_none() && (depth || s.layers == ["borders"]) {
             let mut data = String::new();
             for segment in &m.crossings.sides {
                 if !visible(bounds(segment.iter()), [a, b, c, d]) {
@@ -430,6 +485,16 @@ pub fn svg(m: &Model, s: &Style, path: &Path) -> Result<usize> {
             }
         }
         out += "</g>\n";
+    }
+    if let Some(dir) = mesh_dir
+        && s.layers.is_empty()
+    {
+        paths += crate::native_map::clouds(
+            &mut out,
+            dir,
+            [a, b, c, d],
+            m.materials[theme]["water"].rgb[2],
+        )?;
     }
     out += "</svg>\n";
     validate(&out)?;

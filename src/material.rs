@@ -22,7 +22,7 @@ pub fn css([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
-fn parse(b: &[u8], resource: String) -> Result<Paint> {
+pub(crate) fn parse(b: &[u8], resource: String) -> Result<Paint> {
     ensure!(
         b.len() >= 76 && u(b, 0) == 0x004d4154 && u(b, 4) == 12,
         "unsupported material {resource}"

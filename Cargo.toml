@@ -6,7 +6,7 @@ description = "Offline renderer for native Watch Dogs 2 map meshes into editable
 license = "GPL-3.0-only"
 readme = "README.md"
 publish = false
-include = ["src/**", "config/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
+include = ["src/**", "config/**", "docs/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
 
 [dependencies]
 anyhow = "1"
@@ -19,3 +19,4 @@ svgtypes = "0.16"
 regex = "1"
 roxmltree = "0.21"
 bincode = "1"
+tempfile = "3"

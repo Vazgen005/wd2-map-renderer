@@ -5,8 +5,11 @@ mod inventory;
 mod material;
 mod mesh;
 mod model;
+mod native_map;
+mod one_shot;
 mod render;
 mod spawn;
+mod svg_msaa;
 #[cfg(test)]
 mod tests;
 use anyhow::{Context, Result, ensure};
@@ -19,9 +22,12 @@ use std::{
 };
 pub fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> Result<()> {
     let p = path.as_ref();
+    use std::io::Write;
+    if p == Path::new("-") {
+        return Ok(std::io::stdout().lock().write_all(bytes.as_ref())?);
+    }
     safe(p)?;
     let tmp = p.with_file_name(format!(".wd2-{}.tmp", std::process::id()));
-    use std::io::Write;
     fs::File::create_new(&tmp)?.write_all(bytes.as_ref())?;
     fs::rename(tmp, p)?;
     Ok(())
@@ -46,7 +52,7 @@ fn safe(p: &Path) -> Result<()> {
 #[derive(Parser)]
 #[command(
     version,
-    about = "Project local Watch Dogs 2 map meshes into editable SVG. Paths relative to project."
+    about = "Project local Watch Dogs 2 map meshes into editable SVG. Paths relative to the working directory."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -81,6 +87,13 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Cmd {
+    /// Create an editable day map.svg directly from the game archives
+    Svg {
+        /// Watch_Dogs2 directory containing data_win64
+        game_dir: PathBuf,
+        /// Directory for map.svg (created if missing)
+        output_dir: PathBuf,
+    },
     /// Inventory all installed files except this project
     Scan,
     /// Summarize archives or inspect one FAT
@@ -109,11 +122,18 @@ enum Cmd {
     /// Verify meshes and report candidate resources
     Analyze,
     /// Build normalized geometry and validation reports
-    Build,
+    Build {
+        /// Cache the matching local XBGs beside geometry.json for render --mesh-dir
+        #[arg(long)]
+        with_mesh: bool,
+    },
     /// Render from output/geometry.json without opening game files
     Render {
         #[arg(long, default_value = "output/geometry.json")]
         input: PathBuf,
+        /// Read local SF XBG vertex colours and extruded borders for orthographic day SVGs
+        #[arg(long)]
+        mesh_dir: Option<PathBuf>,
         #[arg(long)]
         compact: bool,
     },
@@ -128,6 +148,19 @@ enum Cmd {
         input: PathBuf,
         #[arg(long, default_value_t = 4096)]
         width: u32,
+    },
+    /// Rasterize a day mesh SVG with the D3D11 four-sample pattern (binary PPM)
+    Msaa {
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        width: usize,
+        /// Original viewport for a centered integer crop, e.g. 1920,1080
+        #[arg(long, value_delimiter = ',')]
+        viewport: Vec<usize>,
+        /// Interpolate water and cloud gradients with Vulkan (Python numpy + wgpu).
+        #[arg(long)]
+        vulkan_gradients: bool,
     },
     /// Check generated SVG syntax, IDs and finite geometry
     Validate { input: PathBuf },
@@ -178,9 +211,15 @@ impl Cli {
     }
 }
 fn main() -> Result<()> {
-    std::env::set_current_dir(env!("CARGO_MANIFEST_DIR"))?;
     let start = std::time::Instant::now();
     let cli = Cli::parse();
+    if let Cmd::Svg {
+        game_dir,
+        output_dir,
+    } = &cli.cmd
+    {
+        return one_shot::export(game_dir, output_dir);
+    }
     let style = cli.style()?;
     match &cli.cmd {
         Cmd::Validate { input } => {
@@ -193,15 +232,32 @@ fn main() -> Result<()> {
         Cmd::Preview { input, width } => {
             return preview(input, &cli.dest("output/preview.png"), *width);
         }
-        Cmd::Render { input, compact } => {
+        Cmd::Msaa {
+            input,
+            width,
+            viewport,
+            vulkan_gradients,
+        } => {
+            let svg = fs::read_to_string(input)?;
+            return write(
+                cli.dest("output/preview.ppm"),
+                svg_msaa::render(&svg, *width, viewport, *vulkan_gradients)?,
+            );
+        }
+        Cmd::Render {
+            input,
+            compact,
+            mesh_dir,
+        } => {
             let m = serde_json::from_slice(&fs::read(input).context("run build first")?)?;
-            svg(
+            render::svg_with_mesh(
                 &m,
                 &Style {
                     compact: *compact,
                     ..style
                 },
                 &cli.dest("output/map.svg"),
+                mesh_dir.as_deref(),
             )?;
             return Ok(());
         }
@@ -326,11 +382,17 @@ fn main() -> Result<()> {
         "cache/geometry-v10-{key}{}.json",
         if loose { "" } else { "-archive" }
     );
-    let model_hit = !cli.force && Path::new(&cache).is_file();
+    let bundle = matches!(cli.cmd, Cmd::Build { with_mesh: true });
+    let dir = cli.dest("output");
+    let model_hit = !bundle && !cli.force && Path::new(&cache).is_file();
     let m: model::Model = if model_hit {
         serde_json::from_slice(&fs::read(&cache)?)?
     } else {
-        let m = model::build(&root, &entries, loose)?;
+        let m = model::build(&root, &entries, loose, bundle.then_some(dir.as_path()))?;
+        if bundle {
+            native_map::bundle_clouds(&root, &entries, &dir)?;
+            return write(dir.join("geometry.json"), serde_json::to_vec(&m)?);
+        }
         write(&cache, serde_json::to_vec(&m)?)?;
         m
     };
@@ -355,7 +417,6 @@ fn main() -> Result<()> {
         "reports/geometry_statistics.json",
         serde_json::to_vec_pretty(&m.counts())?,
     )?;
-    let dir = cli.dest("output");
     write(dir.join("geometry.json"), serde_json::to_vec(&m)?)?;
     if !matches!(cli.cmd, Cmd::Generate) {
         return Ok(());

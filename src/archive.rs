@@ -105,7 +105,8 @@ pub fn index(root: &Path) -> Result<Vec<Entry>> {
         let p = f.path();
         if p.extension().is_some_and(|s| s == "fat") {
             ensure!(p.metadata()?.len() <= 128 << 20);
-            let a = p.strip_prefix(root)?.to_string_lossy();
+            // Archive priorities use slash-separated keys on every platform.
+            let a = p.strip_prefix(root)?.to_string_lossy().replace('\\', "/");
             all.extend(
                 parse(
                     &fs::read(p)?,

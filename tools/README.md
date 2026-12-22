@@ -1,14 +1,10 @@
 # Research tools
 
 Optional diagnostics, not required to build or render the map. Run from the
-project directory using Python 3; image analysis also needs NumPy and Pillow.
-Use local images and write results under the ignored `output/` directory.
+project directory using Python 3.
 
 | Script | Purpose |
 |---|---|
-| `align_screenshot.py` | Align a local screenshot with an export using water-mask overlap. |
-| `local_offsets.py` | Measure residual displacement between aligned images. |
-| `measure_widths.py` | Compare road and outline widths in aligned images. |
 | `inspect_strokes.py` | Inspect an extracted stroke-mesh vertex layout (standard library only). |
 
 Each script's module docstring describes its arguments. These are exploratory

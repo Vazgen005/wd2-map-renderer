@@ -1,5 +1,8 @@
 # Local builds and game-derived data — never publish these.
 /target/
+/result
+/result-*
+/.ruff_cache/
 /temporary/
 /cache/
 /reports/
